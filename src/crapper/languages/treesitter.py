@@ -1,4 +1,4 @@
-"""Shared tree-sitter helpers for Java, Go, TypeScript, Rust, Python, and Swift."""
+"""Shared tree-sitter helpers for Java, Go, TypeScript, Rust, Python, Swift, and Zig."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -64,11 +64,12 @@ def strip_src(relative: str) -> str:
     return relative
 
 
-def ancestor_names(data: bytes, node, kind: str, *name_types: str) -> list[str]:
+def ancestor_names(data: bytes, node, kind: str | tuple[str, ...], *name_types: str) -> list[str]:
+    kinds = (kind,) if isinstance(kind, str) else kind
     names: list[str] = []
     current = node.parent
     while current is not None:
-        if current.type == kind:
+        if current.type in kinds:
             ident = child_of_type(current, *name_types)
             if ident is not None:
                 names.append(node_text(data, ident))

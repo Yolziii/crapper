@@ -1,6 +1,8 @@
 # crapper
 
-CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, and Swift. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
+> This is a fork of [unclebob/crapper](https://github.com/unclebob/crapper) that adds **Zig**: complexity on every system, and coverage on 64-bit Windows without any other tool. How it works is in [Zig](#zig). Everything else is as in the original.
+
+CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, Swift, and Zig. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
 
 The formula is the one from [crap4clj](https://github.com/unclebob/crap4clj), [crap4java](https://github.com/unclebob/crap4java), and [crap4go](https://github.com/unclebob/crap4go):
 
@@ -53,6 +55,7 @@ uml-viewer groups entries by `:namespace` and joins each operation on `:name`. `
 | Rust | `crate::module`, or `crate::module::Type` | the function or method name |
 | Python | the dotted module path, or `module.Class` | the function or method name |
 | Swift | the module, or `Module.Type` | the function, method, initializer, subscript, or property |
+| Zig | the dotted module path, or `module.Container`, or `module.function` for a type inside a function | the function name |
 
 Rename or move is a new entry. There is no identity matching across runs.
 
@@ -88,6 +91,7 @@ By default a run deletes the previous report for each language it is about to me
 | TypeScript | `npm run coverage`, or Vitest `--coverage`, or `npx c8 ... npm test` | `coverage/lcov.info` or `target/coverage/typescript/lcov.info` |
 | Rust | `cargo llvm-cov` or `cargo tarpaulin`, per Cargo package | `target/coverage/rust/lcov.info` |
 | Python | `coverage run` with pytest or unittest, then `coverage lcov` | `target/coverage/python/lcov.info` |
+| Zig | `zig build test --verbose`, then the test programs under a debugger ([Zig](#zig)) | `target/coverage/zig/lcov.info` |
 | Swift | `swift test --enable-code-coverage`, then `llvm-cov export` (JSON by default); or `xcodebuild test -enableCodeCoverage YES` and `xcrun xccov view --report --json` | `target/coverage/swift/**/*.json` |
 
 A missing tool or a failed test run scores that language at 0% and still writes the snapshot. Pass `--coverage-command` to replace those defaults with one command of your own. `--no-coverage` is the run that leaves coverage and CRAP as N/A.
@@ -95,6 +99,32 @@ A missing tool or a failed test run scores that language at 0% and still writes 
 Swift coverage is region coverage. llvm-cov code regions count; branch, gap, skipped, and expansion regions do not. A report with no function regions uses segments that carry a count. An xccov report joins a function on `lineNumber` and uses `coveredLines` / `executableLines`. A path in the report may be absolute; the file is matched by suffix, as the other languages are.
 
 Each llvm-cov region is `(start_line, end_line, count)` on `SwiftFile.regions`. `SwiftFile.line_covered(line)` is true when the innermost region containing that line has a count greater than zero. A nested region with count zero leaves its lines uncovered, and a line in no region is uncovered. A segment is one line, so its start and end are the same. CRAP still counts each region once, and only when its start line lies in the function. An xccov summary stays `(line, covered, executable)` and is not a region, so `line_covered` does not read it.
+
+## Zig
+
+### Complexity
+
+`if`, `while`, `for`, each prong of a `switch` including `else`, `catch`, `orelse`, `and`, and `or` count. `try` does not: it only passes an error on, like `try` in Swift. `.?`, `defer`, and `errdefer` do not count either.
+
+Each function with a body is an entry. A method of a generic type has the function that returns the type in its namespace: `isEmpty` in `fn List(comptime T: type) type` is `list.List` / `isEmpty`. A function of a type inside another function, such as a `lessThan` for `std.mem.sort`, is its own entry, and its decisions are not also charged to the function around it. `test` blocks, `*_test.zig`, `.zig-cache`, `zig-out`, and `zig-pkg` are skipped.
+
+### Coverage
+
+Zig has no coverage report on Windows. crapper makes one, for each directory with a `build.zig` that has a `test` step:
+
+1. It runs `zig build test --verbose`. The tests must pass. Zig prints the commands `zig test ...` that compile them, also when nothing has changed.
+2. It runs each of these commands again with `--test-no-exec` and `-femit-bin=...`, which leaves the test program and its PDB in a temporary directory.
+3. It runs the program under a small debugger (`windows_debugger.py`). `dbghelp.dll`, which is a part of Windows, reads all addresses of each source line from the PDB. Each function gets a breakpoint at the first address of each of its lines. A breakpoint that is reached is noted and taken away, so the tests are hardly slower.
+4. It writes the lines as LCOV.
+
+- A line of a generic function has an address in each copy of the function. It is covered if one copy reaches it.
+- Only the first address of a line in a function counts. The last `return` of a function can also have the end of the function, which every call reaches, so another address would cover a line that did not run.
+- Zig does not compile a function that nothing uses. The report does not have it, and it scores 0%.
+- Dependencies and the standard library are not in the report.
+
+`ZIG` names the compiler; without it `zig` from the `PATH` is used. It is written for Zig 0.17.1. The tests run in the directory of `build.zig`, without variables or arguments that `build.zig` gives to the run step.
+
+On other systems the coverage of Zig is 0% unless `--coverage-command` writes `target/coverage/zig/lcov.info`.
 
 ## Swift coverage on a Mac
 

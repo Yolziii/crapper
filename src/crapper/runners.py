@@ -7,13 +7,17 @@ tool, or a failed run, scores its functions at 0%.
 from __future__ import annotations
 
 import json
+import os
+import platform
 import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from crapper import zig_build
 from crapper.discover import is_test_file, language_of
+from crapper.line_hits import write_lcov
 
 _MAVEN = [
     "mvn",
@@ -75,7 +79,7 @@ def _remove_file(path: Path) -> None:
         path.unlink()
 
 
-_COVERAGE_DIRS = {"typescript", "rust", "go", "python"}
+_COVERAGE_DIRS = {"typescript", "rust", "go", "python", "zig"}
 
 
 def _outside_language_dirs(coverage: Path, path: Path) -> bool:
@@ -890,6 +894,35 @@ def _cover_rust(root: Path, files: list[Path]) -> None:
             _warn(f"Rust coverage exited {code} in {module}. Rust coverage will score 0%.")
 
 
+def _zig_coverage_supported() -> bool:
+    return os.name == "nt" and platform.machine() == "AMD64"
+
+
+def _cover_zig(root: Path, files: list[Path]) -> None:
+    modules = _modules_with(files, ".zig", "build.zig", root)
+    if not modules:
+        _warn("No build.zig; skipping Zig coverage.")
+        return
+    if not _zig_coverage_supported():
+        _warn(
+            "Zig coverage is measured only on 64-bit Windows. Elsewhere write target/coverage/zig/lcov.info "
+            "with --coverage-command. Zig coverage will score 0%."
+        )
+        return
+    for module in modules:
+        report = _coverage_report(root, module, "zig")
+        report.unlink(missing_ok=True)
+        try:
+            hits = zig_build.line_hits(module, os.environ.get("ZIG", "zig"), _warn)
+        except zig_build.TestsFailed as exc:
+            _warn(f"Zig coverage exited {exc.code} in {module}. Zig coverage will score 0%.")
+            continue
+        except OSError as exc:
+            _warn(f"Zig coverage failed to start: {exc}")
+            continue
+        write_lcov(report, module, hits)
+
+
 _COVERERS = {
     "clojure": _cover_clojure_files,
     "java": _cover_java,
@@ -898,12 +931,13 @@ _COVERERS = {
     "python": _cover_python,
     "rust": _cover_rust,
     "swift": _cover_swift,
+    "zig": _cover_zig,
 }
 
 
 def _cover_present(root: Path, files: list[Path]) -> None:
     languages = _languages_in(files)
-    for language in ("clojure", "java", "go", "typescript", "python", "rust", "swift"):
+    for language in ("clojure", "java", "go", "typescript", "python", "rust", "swift", "zig"):
         if language in languages:
             _COVERERS[language](root, files)
 
