@@ -95,6 +95,8 @@ def functions_in_source(
                 end_line=end_line(node),
                 path=path,
                 language="zig",
+                start_byte=node.start_byte,
+                end_byte=node.end_byte,
             )
         )
     return found

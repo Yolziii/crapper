@@ -120,6 +120,14 @@ fn @"and"(a: bool, b: bool) bool {
     assert _entries(source) == [("tank", '@"and"', 2)]
 
 
+def test_the_bytes_of_an_entry_tell_functions_on_one_line_apart():
+    source = "fn f() void { sort(struct { fn less() bool { return true; } }.less); }"
+    assert {fn.name: source[fn.start_byte : fn.end_byte] for fn in functions_in_source(source, "a.zig")} == {
+        "f": source,
+        "less": "fn less() bool { return true; }",
+    }
+
+
 def test_lines_and_language_of_an_entry():
     [entry] = functions_in_source("\npub fn two() u32 {\n    return 2;\n}\n", "two.zig")
     assert (entry.start_line, entry.end_line, entry.language, entry.path) == (2, 4, "zig", "two.zig")
