@@ -30,6 +30,7 @@ The first run creates `.venv` and installs the tool. From a project root it walk
 ./crapper --changed                      # git additions and edits
 ./crapper combat                         # path fragment, same idea as crap4clj
 ./crapper --threshold 30                 # exit 2 when the worst score is higher
+./crapper --min-coverage 100             # exit 2 when a function has less coverage
 ```
 
 ## Snapshot

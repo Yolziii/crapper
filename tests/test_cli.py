@@ -310,6 +310,23 @@ def test_changed_selection_ignores_files_git_did_not_name(tmp_path, monkeypatch,
     assert "No source files" not in capsys.readouterr().out
 
 
+def test_minimum_coverage_names_each_function_below_it(tmp_path, capsys):
+    source = tmp_path / "src" / "shop.py"
+    source.parent.mkdir()
+    source.write_text("def sold():\n    return 1\n\n\ndef lost():\n    return 2\n", encoding="utf-8")
+    report = tmp_path / "coverage" / "lcov.info"
+    report.parent.mkdir()
+    report.write_text("SF:src/shop.py\nDA:2,1\nDA:6,0\nend_of_record\n", encoding="utf-8")
+    arguments = ["--root", str(tmp_path), "--use-existing-coverage"]
+    assert run([*arguments, "--min-coverage", "100", "src/shop.py"]) == 2
+    assert capsys.readouterr().err.splitlines()[1:] == ["Coverage below 100.0%: 1 function", "  shop.lost 0.0%"]
+    assert run([*arguments, "--min-coverage", "0", "src/shop.py"]) == 0
+
+
+def test_minimum_coverage_needs_a_number():
+    assert run(["--min-coverage", "all"]) == 1
+
+
 def test_threshold_equal_to_the_score_is_allowed(tmp_path):
     _write(tmp_path, "src/demo/core.clj", "(ns demo.core)\n\n(defn choose [] 1)\n")
     lcov = tmp_path / "target" / "coverage" / "lcov.info"

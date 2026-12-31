@@ -151,3 +151,21 @@ def test_zig_files_are_found_and_tests_and_build_output_are_not(tmp_path: Path):
     assert is_test_file("src/tank_test.zig")
     found = [file.relative_to(tmp_path.resolve()).as_posix() for file in iter_source_files([tmp_path])]
     assert found == ["build.zig", "src/tank.zig"]
+
+
+def test_a_function_that_makes_a_type_runs_only_in_the_compiler():
+    source = """
+pub fn List(comptime T: type) type {
+    return struct {
+        items: []T,
+        pub fn first(list: @This()) T {
+            return list.items[0];
+        }
+    };
+}
+fn Pointer(comptime T: type) error{Bad}!type { return *T; }
+fn named(kind: Kind) Kind.type { return kind; }
+"""
+    assert {fn.name: fn.has_coverage for fn in functions_in_source(source, "a.zig")} == {
+        "List": False, "first": True, "Pointer": False, "named": True,
+    }

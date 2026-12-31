@@ -10,7 +10,8 @@ constant that holds a container (`tank.Tank.Valve`), and the function that
 returns or uses one (`tank.List` for a generic type). A function of a local
 type is its own entry, and its decisions are not also charged to the function
 around it. A `test` block, everything in it, and a function without a body
-(`extern fn`) are not entries.
+(`extern fn`) are not entries. A function that returns a type runs only in the
+compiler: it is an entry without coverage.
 """
 
 from crapper.languages.treesitter import (
@@ -74,6 +75,13 @@ def _names_around(data: bytes, node) -> list[str]:
     return ancestor_names(data, node, kinds, "identifier")
 
 
+def _makes_type(data: bytes, function) -> bool:
+    """The function returns `type`, or an error or `type`."""
+
+    before = child_of_type(function, "block").prev_named_sibling
+    return node_text(data, before).rpartition("!")[2].strip() == "type"
+
+
 def functions_in_source(
     source: str, path: str, source_root: str | None = None
 ) -> list[Function]:
@@ -97,6 +105,7 @@ def functions_in_source(
                 language="zig",
                 start_byte=node.start_byte,
                 end_byte=node.end_byte,
+                has_coverage=not _makes_type(data, node),
             )
         )
     return found

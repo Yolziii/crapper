@@ -17,6 +17,8 @@ class Function:
     # Mutator uses the span to give a nested handler the sites inside it.
     start_byte: int = -1
     end_byte: int = -1
+    # False for code that runs only in the compiler: no test can reach it.
+    has_coverage: bool = True
 
 
 @dataclass(frozen=True)

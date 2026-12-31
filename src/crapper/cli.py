@@ -60,6 +60,8 @@ Options:
   --coverage-command <cmd>      Run this command instead of the per-language
                                 coverage tools, then read the reports it wrote.
   --threshold <number>          Exit 2 when the worst CRAP score is above this.
+  --min-coverage <percent>      Exit 2 when the coverage of a function is below
+                                this. Names these functions.
 
 Arguments:
   path              File or directory to analyze. Test paths are included when
@@ -103,6 +105,7 @@ class Options:
     use_existing_coverage: bool = False
     coverage_command: str | None = None
     threshold: float | None = None
+    min_coverage: float | None = None
     changed: bool = False
 
 
@@ -131,12 +134,20 @@ def _set_threshold(options: Options, value: str) -> None:
         raise ValueError("--threshold requires a number") from exc
 
 
+def _set_min_coverage(options: Options, value: str) -> None:
+    try:
+        options.min_coverage = float(value)
+    except ValueError as exc:
+        raise ValueError("--min-coverage requires a number") from exc
+
+
 _VALUED = {
     "-s": _append_source,
     "--source-root": _append_source,
     "--root": _set_root,
     "--coverage-command": _set_coverage_command,
     "--threshold": _set_threshold,
+    "--min-coverage": _set_min_coverage,
 }
 _FLAGS = {
     "--no-coverage": "no_coverage",
@@ -331,6 +342,20 @@ def _threshold_status(options: Options, entries) -> int:
     return 0
 
 
+def _min_coverage_status(options: Options, entries) -> int:
+    least = options.min_coverage
+    if least is None:
+        return 0
+    below = [entry for entry in entries if entry.coverage is not None and entry.coverage < least]
+    if not below:
+        return 0
+    noun = "function" if len(below) == 1 else "functions"
+    print(f"Coverage below {least:.1f}%: {len(below)} {noun}", file=sys.stderr)
+    for entry in below:
+        print(f"  {entry.namespace}.{entry.name} {entry.coverage:.1f}%", file=sys.stderr)
+    return 2
+
+
 def run(argv: list[str] | None = None) -> int:
     options = parse_args(argv)
     if options.action == "help":
@@ -350,7 +375,7 @@ def run(argv: list[str] | None = None) -> int:
     metrics = write_metrics(entries, root)
     print(format_report(entries), end="", flush=True)
     print(f"Wrote {metrics}", file=sys.stderr)
-    return _threshold_status(options, entries)
+    return max(_threshold_status(options, entries), _min_coverage_status(options, entries))
 
 
 def main(argv: list[str] | None = None) -> None:

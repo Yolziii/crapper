@@ -12,12 +12,13 @@ from crapper.model import Entry, Function
 def _coverage(bundle: CoverageBundle | None, function: Function) -> float | None:
     """Percentage for one function.
 
-    None means coverage was not requested (`--no-coverage`). A function the
+    None means coverage was not requested (`--no-coverage`), or that the
+    function runs only in the compiler. A function the
     report does not mention scores 0%, so it sorts with the other scores
     instead of sinking to the bottom as N/A.
     """
 
-    if bundle is None:
+    if bundle is None or not function.has_coverage:
         return None
     found = bundle.percent_for(function)
     if found is None:
