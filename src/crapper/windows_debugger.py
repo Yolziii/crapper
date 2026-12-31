@@ -7,10 +7,13 @@ program.
 
 A line can have more addresses in one function, and not all of them belong to what the line says: the last
 `return` can also have the end of the function, which every call reaches. So the first address decides.
+A `defer` or an `errdefer` of Zig is different: it has a copy at each exit of its block, and each copy is what
+the line says.
 """
 
 import ctypes as C
 import ctypes.wintypes as W
+import linecache
 import subprocess
 from pathlib import Path
 
@@ -115,6 +118,11 @@ def _function_at(process: int, address: int) -> int:
     return symbol.address if _symbol_at(process, address, None, C.byref(symbol)) else 0
 
 
+def _is_deferred(name: str, line: int) -> bool:
+    text = linecache.getline(name, line).split(maxsplit=1)
+    return bool(text) and text[0] in ("defer", "errdefer")
+
+
 def _lines(process: int, program: Path, base: int, root: Path) -> dict[int, set[tuple[str, int]]]:
     """The source lines in `root` that start at an address, for each function of the program."""
 
@@ -133,7 +141,12 @@ def _lines(process: int, program: Path, base: int, root: Path) -> dict[int, set[
     if _load_module(process, None, str(program), None, base, 0, None, 0):
         _enumerate(process, base, None, None, _LINE_CALLBACK(add), None)
     starts: dict[int, set[tuple[str, int]]] = {}
+    linecache.checkcache()
     for line, places in addresses.items():
+        if _is_deferred(*line):
+            for address in places:
+                starts.setdefault(address, set()).add(line)
+            continue
         first: dict[int, int] = {}
         for address in sorted(places):
             first.setdefault(_function_at(process, address), address)

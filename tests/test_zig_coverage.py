@@ -30,7 +30,17 @@ pub fn notCompiled(x: u32) u32 {
     return x;
 }
 
+pub fn change(x: *u32, fail: bool) error{Failed}!void {
+    defer x.* += 1;
+    errdefer x.* += 10;
+    if (fail) return error.Failed;
+    x.* += 100;
+}
+
 test "each copy of twice runs another line" {
+    var x: u32 = 0;
+    try change(&x, false);
+    try std.testing.expectEqual(101, x);
     try std.testing.expectEqual(4, twice(u32, 2, false));
     try std.testing.expectEqual(200, twice(u64, 2, true));
     try std.testing.expectEqual(4, half(8));
@@ -105,6 +115,15 @@ def test_a_line_is_covered_if_one_copy_of_the_function_reaches_it(measured):
     assert {4, 5, 7, 11, 14} <= covered
     assert 12 in record and 12 not in covered
     assert not {17, 18} & set(record)
+
+
+@windows_zig
+def test_a_deferred_statement_has_a_copy_at_each_exit(measured):
+    root, _ = measured
+    record = next(value for key, value in load_bundle(root).lcov.items() if key.endswith("src/numbers.zig"))
+    lines = SOURCE.splitlines()
+    assert record[lines.index("    defer x.* += 1;") + 1][0] == 1
+    assert record[lines.index("    errdefer x.* += 10;") + 1][0] == 0
 
 
 @windows_zig
